@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
+import { ActionItemRow } from "@/components/ActionItemRow";
 import { CopyButton } from "@/components/CopyButton";
+import { PrintButton } from "@/components/PrintButton";
+import { getEnabledModules } from "@/lib/modules";
 import { getOrgContext } from "@/lib/orgs";
 import { readStoredOutput } from "@/lib/ai/recap-schema";
 import { createClient } from "@/lib/supabase/server";
@@ -41,19 +44,33 @@ async function Recap({ params }: Pick<Props, "params">) {
     .maybeSingle();
   if (!recap) notFound();
 
+  const modules = await getEnabledModules(ctx.org.id);
+  const tracker = modules.has("action_tracker");
+
   const output = readStoredOutput(recap.output);
   const email = output.followup_email;
 
   return (
     <article className="flex flex-col gap-6">
-      <div>
-        <Link href={`/app/${ctx.org.slug}/recaps`} className="text-sm text-ink-muted hover:text-ink">
-          ← All recaps
-        </Link>
-        <h1 className="mt-2 text-2xl font-semibold">{recap.title}</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          {new Date(recap.created_at).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <Link href={`/app/${ctx.org.slug}/recaps`} className="text-sm text-ink-muted hover:text-ink print:hidden">
+            ← All recaps
+          </Link>
+          <h1 className="mt-2 text-2xl font-semibold">{recap.title}</h1>
+          <p className="mt-1 text-sm text-ink-muted">
+            {ctx.org.name} ·{" "}
+            {new Date(recap.created_at).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}
+          </p>
+        </div>
+        {modules.has("export") && (
+          <div className="flex gap-2 print:hidden">
+            <a href={`/app/${ctx.org.slug}/recaps/${recap.id}/export`} className="btn-secondary px-3 py-1.5 text-sm" download>
+              Download .md
+            </a>
+            <PrintButton />
+          </div>
+        )}
       </div>
 
       <Card title="Summary">
@@ -70,23 +87,15 @@ async function Recap({ params }: Pick<Props, "params">) {
       </div>
 
       <Card title={`Action items (${recap.action_items.length})`}>
+        {!tracker && recap.action_items.length > 0 && (
+          <p className="mb-3 text-xs text-ink-muted print:hidden">
+            Turn on the Action tracker (Team plan) to tick items off and change owners and dates.
+          </p>
+        )}
         {recap.action_items.length > 0 ? (
           <ul className="flex flex-col divide-y divide-line">
             {recap.action_items.map((item) => (
-              <li key={item.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                <span
-                  aria-label={item.done ? "Done" : "Open"}
-                  className={`mt-1 size-4 shrink-0 rounded border ${item.done ? "border-brand bg-brand" : "border-line"}`}
-                />
-                <div className="min-w-0">
-                  <p className={item.done ? "text-ink-muted line-through" : ""}>{item.text}</p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    {item.owner_name ?? "No owner"}
-                    {item.due_date &&
-                      ` · due ${new Date(item.due_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`}
-                  </p>
-                </div>
-              </li>
+              <ActionItemRow key={item.id} slug={ctx.org.slug} item={item} editable={tracker} />
             ))}
           </ul>
         ) : (
@@ -97,7 +106,11 @@ async function Recap({ params }: Pick<Props, "params">) {
       {email && (
         <Card
           title="Follow-up email"
-          action={<CopyButton text={`Subject: ${email.subject}\n\n${email.body}`} />}
+          action={
+            <span className="print:hidden">
+              <CopyButton text={`Subject: ${email.subject}\n\n${email.body}`} />
+            </span>
+          }
         >
           <p className="text-sm">
             <span className="text-ink-muted">Subject:</span> <strong>{email.subject}</strong>
@@ -106,7 +119,7 @@ async function Recap({ params }: Pick<Props, "params">) {
         </Card>
       )}
 
-      <details className="rounded-2xl border border-line bg-white p-5">
+      <details className="rounded-2xl border border-line bg-white p-5 print:hidden">
         <summary className="cursor-pointer text-sm font-medium">Original notes</summary>
         <pre className="mt-3 whitespace-pre-wrap font-mono text-sm leading-relaxed text-ink-muted">
           {recap.input_notes}
@@ -125,7 +138,7 @@ async function Recap({ params }: Pick<Props, "params">) {
 
 function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-white p-5">
+    <section className="rounded-2xl border border-line bg-white p-5 print:break-inside-avoid print:border-0 print:px-0">
       <div className="mb-3 flex items-center justify-between gap-4">
         <h2 className="font-semibold">{title}</h2>
         {action}

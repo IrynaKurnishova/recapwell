@@ -25,7 +25,7 @@ Recapwell is a fictional product. Stripe runs in **test mode** only.
 - [x] 5. Billing page + Customer Portal
 - [x] 6. AI recaps (Claude API) + plan and usage gating
 - [x] 6a. MCP server: use Recapwell from Claude (local, stdio)
-- [ ] 7. Modules: follow-up email, action tracker, export
+- [x] 7. Modules: settings, follow-up email tones, action tracker, export
 - [ ] 8. Workspace dashboard + super-admin dashboard
 - [ ] 9. Vitest, GitHub Actions CI, audit log in the UI
 - [ ] 10. Deploy, demo accounts, landing + pricing
@@ -55,6 +55,17 @@ auth.users ─┬─ profiles
 - Billing, usage and recap creation are written only by the server with the Supabase secret key (Stripe webhooks, the Claude route).
 - Multi-row operations with business rules are Postgres functions (RPCs): `create_organization`, `accept_invitation`, `set_member_role`, `remove_member`, `get_invitation`, `org_enabled_modules`. Rules include "a workspace always keeps an owner", "admins can't touch owners", "an invite only works for its email" and plan member limits.
 - Key actions are written to `audit_log`.
+
+**Modules** (Settings → Modules, owners/admins). A module works only when it is switched on **and** the plan includes it **and** the subscription is usable; this one rule lives in Postgres (`org_enabled_modules()` for pages, `private.module_enabled()` for policies), so the UI, Server Actions and RLS always agree.
+
+| Module | Plan | What it adds | Enforced where |
+|---|---|---|---|
+| Summary | Free | Summary, decisions, open questions, action items | always on (DB check) |
+| Follow-up email | Team | Email in the recap; default tone in Settings (Friendly / Formal / Short), can be changed per recap | Server Action before calling Claude |
+| Action tracker | Team | Tick items off, change owner and due date (recap page and **Action items** page with owner filter) | **RLS**: `action_items` updates require the module, so the REST API and the MCP server can't bypass it |
+| Export | Team | **Download .md** and **Print / Save as PDF** (print styles hide the app chrome) | Route handler `recaps/[id]/export` returns 403 without it |
+
+Module changes, tone changes and workspace renames are written to `audit_log`.
 
 The isolation is covered by **pgTAP tests** in `supabase/tests/database/`: another tenant's data, plan upgrades, self-promotion to owner or super admin, and guest access all fail.
 
@@ -168,9 +179,9 @@ New schema change: `npx supabase migration new <name>`, write SQL, then `npm run
 | `list_recaps(org_slug, limit)` | Latest recaps with ids and short summaries | — |
 | `get_recap(recap_id)` | Summary, decisions, open questions, action items, follow-up email | — |
 | `list_open_action_items(org_slug, owner?)` | Open items, soonest due first, optional owner filter | — |
-| `mark_action_item_done(action_item_id, done?)` | Marks an item done (or re-opens it) | ✓ |
+| `mark_action_item_done(action_item_id, done?)` | Marks an item done (or re-opens it). Needs the Action tracker module (Team) | ✓ |
 
-**Security model.** The server signs in to Supabase **as a normal Recapwell user** (publishable key + email/password) — no secret key. Every query goes through the same Row Level Security as the web app, so Claude only sees that user's workspaces, and the single write uses the existing column grant on `action_items.done`. Inputs are validated with zod; database and auth errors come back as short, readable tool errors.
+**Security model.** The server signs in to Supabase **as a normal Recapwell user** (publishable key + email/password) — no secret key. Every query goes through the same Row Level Security as the web app, so Claude only sees that user's workspaces, and the single write uses the column grant on `action_items.done` plus the Action tracker policy, so it fails on a Free workspace just like in the web app. Inputs are validated with zod; database and auth errors come back as short, readable tool errors.
 
 **Design.** Tools depend on a `RecapwellData` interface (`mcp/src/data.ts`), implemented with supabase-js in `supabase-data.ts`. Tests in `mcp/src/server.test.ts` run a real MCP client against the server over an in-memory transport with a fake data layer (validation, results, error texts).
 

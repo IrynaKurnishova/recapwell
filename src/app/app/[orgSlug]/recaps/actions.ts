@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateRecap, RecapGenerationError } from "@/lib/ai/generate-recap";
 import { recapInputSchema } from "@/lib/ai/recap-schema";
+import { getFollowupTone } from "@/lib/modules";
+import { isTone } from "@/lib/modules-shared";
 
 export type CreateRecapState =
   | { error: string; limitReached?: boolean; title: string; notes: string }
@@ -42,6 +44,12 @@ export async function createRecap(
     return { error: "Recaps are not available for this workspace right now. Check Billing.", ...raw };
   }
   const withFollowupEmail = modules.includes("followup_email");
+  const requestedTone = formData.get("tone");
+  const tone = withFollowupEmail
+    ? isTone(requestedTone)
+      ? requestedTone
+      : await getFollowupTone(ctx.org.id)
+    : undefined;
 
   const admin = createAdminClient();
   const { data: period, error: reserveError } = await admin.rpc("reserve_recap", { p_org: ctx.org.id });
@@ -61,6 +69,7 @@ export async function createRecap(
       title: input.data.title,
       notes: input.data.notes,
       withFollowupEmail,
+      tone,
       meetingDate: new Date().toISOString().slice(0, 10),
     });
 
@@ -105,6 +114,7 @@ export async function createRecap(
         recap_id: recap.id,
         model: result.model,
         attempts: result.attempts,
+        tone: tone ?? null,
         input_tokens: result.inputTokens,
         output_tokens: result.outputTokens,
       },

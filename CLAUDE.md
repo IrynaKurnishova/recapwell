@@ -40,6 +40,12 @@ Portfolio demo of a multi-tenant B2B SaaS: Next.js 16 + Supabase + Stripe (test 
 - Pages read stored output with `readStoredOutput()` (lenient); new answers go through `completeWithRepair()` (strict, one repair turn).
 - Recap flow order: membership → input → `org_enabled_modules` → `reserve_recap` → Claude → save; release the reservation on any failure.
 
+## Modules
+- Is a module usable? Ask Postgres: `getEnabledModules(orgId)` (`src/lib/modules.ts`, wraps `org_enabled_modules`) in pages/actions, `private.module_enabled(org, key)` in RLS policies. Never re-implement the plan check in TS.
+- Gate in the layer that can't be bypassed: RLS for user writes (action items), Server Action/route handler for server-only work (Claude call, export).
+- Module settings live in `org_modules.settings` (jsonb, owners/admins only); add a check constraint for every new setting. Tones are in `src/lib/modules-shared.ts`.
+- Settings and item updates run as the user; check the returned rows (`.select()`) — RLS refusals return 0 rows, not an error.
+
 ## MCP server (`mcp/`)
 - npm workspace `@recapwell/mcp`; built with esbuild to `mcp/dist/index.js` (`npm run mcp:build`), tests `npm run mcp:test`.
 - stdio transport: never write to stdout (it's the protocol) — log with `console.error`.

@@ -119,14 +119,14 @@ isOneToOne: false
                   ]
                 },"org_modules": {
                   Row: {
-                    "enabled": boolean,"module_key": string,"org_id": string,"updated_at": string
+                    "enabled": boolean,"module_key": string,"org_id": string,"settings": Json,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "enabled"?: boolean,"module_key": string,"org_id": string,"updated_at"?: string
+                    "enabled"?: boolean,"module_key": string,"org_id": string,"settings"?: Json,"updated_at"?: string
                   }
                   Update: {
-                    "enabled"?: boolean,"module_key"?: string,"org_id"?: string,"updated_at"?: string
+                    "enabled"?: boolean,"module_key"?: string,"org_id"?: string,"settings"?: Json,"updated_at"?: string
                   }
                   Relationships: [
                     {

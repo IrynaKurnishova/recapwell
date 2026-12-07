@@ -8,8 +8,10 @@ export function OrgNav({ slug }: { slug: string }) {
   const items = [
     { href: `/app/${slug}`, label: "Overview" },
     { href: `/app/${slug}/recaps`, label: "Recaps" },
+    { href: `/app/${slug}/action-items`, label: "Action items" },
     { href: `/app/${slug}/members`, label: "Members" },
     { href: `/app/${slug}/billing`, label: "Billing" },
+    { href: `/app/${slug}/settings`, label: "Settings" },
   ];
 
   return (

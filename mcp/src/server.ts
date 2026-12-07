@@ -132,7 +132,9 @@ export function createServer(data: RecapwellData) {
     ({ action_item_id, done }) =>
       run(async () => {
         const item = await data.setActionItemDone(action_item_id, done);
-        if (!item) throw new UserFacingError("Action item not found, or you can't change it.");
+        if (!item) throw new UserFacingError(
+            "Action item not found, or you can't change it (changes need the Action tracker module, Team plan).",
+          );
         return `${done ? "Marked as done" : "Re-opened"}:\n${formatItem(item)}`;
       }),
   );

@@ -166,7 +166,8 @@ export class SupabaseRecapwellData implements RecapwellData {
 
   async setActionItemDone(actionItemId: string, done: boolean) {
     await this.me();
-    // RLS + a column grant allow members to change only `done`, `owner_name` and `due_date`.
+    // RLS allows changes only for members and only with the Action tracker module on;
+    // a column grant limits them to `done`, `owner_name` and `due_date`.
     const { data, error } = await this.client
       .from("action_items")
       .update({ done })

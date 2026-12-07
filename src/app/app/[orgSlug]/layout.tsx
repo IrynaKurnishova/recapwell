@@ -10,8 +10,8 @@ import { canManageMembers } from "@/lib/orgs-shared";
 
 export default function OrgLayout({ children, params }: LayoutProps<"/app/[orgSlug]">) {
   return (
-    <div className="flex flex-1 flex-col bg-surface">
-      <header className="border-b border-line bg-white">
+    <div className="flex flex-1 flex-col bg-surface print:bg-white">
+      <header className="border-b border-line bg-white print:hidden">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3">
           <Logo />
           <span aria-hidden className="text-line">/</span>
@@ -20,10 +20,12 @@ export default function OrgLayout({ children, params }: LayoutProps<"/app/[orgSl
           </Suspense>
         </div>
       </header>
-      <Suspense>
-        <BillingBanner params={params} />
-      </Suspense>
-      <div className="mx-auto w-full max-w-5xl flex-1 px-6 py-8">{children}</div>
+      <div className="print:hidden">
+        <Suspense>
+          <BillingBanner params={params} />
+        </Suspense>
+      </div>
+      <div className="mx-auto w-full max-w-5xl flex-1 px-6 py-8 print:max-w-none print:p-0">{children}</div>
     </div>
   );
 }

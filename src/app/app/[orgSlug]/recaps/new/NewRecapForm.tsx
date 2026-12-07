@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { TONES, type Tone } from "@/lib/modules-shared";
 import { createRecap, type CreateRecapState } from "../actions";
 
 const EXAMPLE = `Weekly product sync, 24 Nov
@@ -11,7 +12,16 @@ const EXAMPLE = `Weekly product sync, 24 Nov
 - Pricing page copy still open — waiting for legal
 - Next sync Monday`;
 
-export function NewRecapForm({ slug, canManageBilling }: { slug: string; canManageBilling: boolean }) {
+export function NewRecapForm({
+  slug,
+  canManageBilling,
+  emailTone,
+}: {
+  slug: string;
+  canManageBilling: boolean;
+  /** Default tone when the follow-up email module is on; null when it's off. */
+  emailTone: Tone | null;
+}) {
   const [state, action, pending] = useActionState<CreateRecapState, FormData>(
     createRecap.bind(null, slug),
     undefined,
@@ -49,6 +59,19 @@ export function NewRecapForm({ slug, canManageBilling }: { slug: string; canMana
           disabled={pending}
         />
       </label>
+
+      {emailTone && (
+        <label className="flex flex-col gap-1.5 sm:w-64">
+          <span className="text-sm font-medium">Follow-up email tone</span>
+          <select name="tone" defaultValue={emailTone} className="input" disabled={pending}>
+            {TONES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label} — {t.hint}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {state?.error && (
         <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

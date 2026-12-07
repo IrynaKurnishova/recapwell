@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { UsageBar } from "@/components/UsageBar";
 import { getOrgContext } from "@/lib/orgs";
 import { canManageMembers } from "@/lib/orgs-shared";
-import { createClient } from "@/lib/supabase/server";
+import { getEnabledModules, getFollowupTone } from "@/lib/modules";
 import { recapsUsedThisMonth } from "@/lib/usage";
 import { NewRecapForm } from "./NewRecapForm";
 
@@ -46,18 +46,15 @@ async function Form({ params }: Pick<Props, "params">) {
   const ctx = await getOrgContext(orgSlug);
   if (!ctx) notFound();
 
-  const supabase = await createClient();
-  const [used, { data: modules }] = await Promise.all([
-    recapsUsedThisMonth(ctx.org.id),
-    supabase.rpc("org_enabled_modules", { p_org: ctx.org.id }),
-  ]);
-  const withEmail = modules?.includes("followup_email") ?? false;
+  const [used, modules] = await Promise.all([recapsUsedThisMonth(ctx.org.id), getEnabledModules(ctx.org.id)]);
+  const withEmail = modules.has("followup_email");
+  const tone = withEmail ? await getFollowupTone(ctx.org.id) : null;
   const canManage = canManageMembers(ctx.org.role);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_16rem]">
       <div className="rounded-2xl border border-line bg-white p-6">
-        <NewRecapForm slug={ctx.org.slug} canManageBilling={canManage} />
+        <NewRecapForm slug={ctx.org.slug} canManageBilling={canManage} emailTone={tone} />
       </div>
       <aside className="flex flex-col gap-4">
         <div className="rounded-2xl border border-line bg-white p-5">
@@ -67,7 +64,11 @@ async function Form({ params }: Pick<Props, "params">) {
           <p className="font-medium">Included in this recap</p>
           <ul className="mt-2 flex flex-col gap-1 text-ink-muted">
             <li>✓ Summary and action items</li>
-            <li>{withEmail ? "✓ Follow-up email" : "— Follow-up email (Team plan)"}</li>
+            <li>
+              {withEmail
+                ? "✓ Follow-up email"
+                : `— Follow-up email (${ctx.plan === "free" ? "Team plan" : "off in Settings"})`}
+            </li>
           </ul>
           {!withEmail && ctx.plan === "free" && canManage && (
             <Link href={`/app/${ctx.org.slug}/billing`} className="mt-3 inline-block font-medium text-brand">
