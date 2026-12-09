@@ -6,6 +6,7 @@ import { OrgSwitcher } from "@/components/OrgSwitcher";
 import { UserMenu } from "@/components/UserMenu";
 import { PastDueBanner } from "@/components/PastDueBanner";
 import { getOrgContext } from "@/lib/orgs";
+import { isSuperAdmin } from "@/lib/admin";
 import { canManageMembers } from "@/lib/orgs-shared";
 
 export default function OrgLayout({ children, params }: LayoutProps<"/app/[orgSlug]">) {
@@ -35,13 +36,14 @@ async function OrgHeader({ params }: Pick<LayoutProps<"/app/[orgSlug]">, "params
   const ctx = await getOrgContext(orgSlug);
   // Not a member (or no such workspace): same 404 either way, so slugs don't leak.
   if (!ctx) notFound();
+  const superAdmin = await isSuperAdmin();
 
   return (
     <>
       <OrgSwitcher current={ctx.org} orgs={ctx.orgs} />
       <OrgNav slug={ctx.org.slug} />
       <div className="ml-auto">
-        <UserMenu email={ctx.email} />
+        <UserMenu email={ctx.email} isSuperAdmin={superAdmin} />
       </div>
     </>
   );

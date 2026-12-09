@@ -4,7 +4,7 @@ import { env } from "@/lib/env";
 import { LAST_ORG_COOKIE } from "@/lib/orgs-shared";
 import { safeNextPath } from "@/lib/safe-redirect";
 
-const PROTECTED_PREFIXES = ["/app"];
+const PROTECTED_PREFIXES = ["/app", "/admin"];
 const AUTH_PAGES = ["/login"];
 
 /**

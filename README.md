@@ -26,7 +26,7 @@ Recapwell is a fictional product. Stripe runs in **test mode** only.
 - [x] 6. AI recaps (Claude API) + plan and usage gating
 - [x] 6a. MCP server: use Recapwell from Claude (local, stdio)
 - [x] 7. Modules: settings, follow-up email tones, action tracker, export
-- [ ] 8. Workspace dashboard + super-admin dashboard
+- [x] 8. Workspace dashboard + super-admin dashboard
 - [ ] 9. Vitest, GitHub Actions CI, audit log in the UI
 - [ ] 10. Deploy, demo accounts, landing + pricing
 
@@ -68,6 +68,12 @@ auth.users ─┬─ profiles
 Module changes, tone changes and workspace renames are written to `audit_log`.
 
 The isolation is covered by **pgTAP tests** in `supabase/tests/database/`: another tenant's data, plan upgrades, self-promotion to owner or super admin, and guest access all fail.
+
+## Dashboards
+
+**Workspace overview** (`/app/<slug>`): recaps this month vs the plan limit, open and overdue action items, members vs limit; a **recaps-per-day** column chart for the current month (hand-built SVG, hover/focus tooltip, "Show as table" view); **Due soon** (open items due in the next 7 days, overdue first, in red); **Recent activity** from `audit_log` — shown to owners and admins only, which is also what RLS allows. Everything is read as the signed-in user, so the dashboard can never show another tenant's data.
+
+**Super admin** (`/admin`, `admin@recapwell.test`): every workspace with owner, plan + status, members, recaps this month vs limit, all-time recaps and MRR; totals for workspaces, paying workspaces, **MRR** (Team prices read from Stripe by lookup key, yearly ÷ 12) and **AI usage** this month (tokens + cost estimate by model). The page first calls `is_super_admin()` with the user's own session (404 otherwise) and only then reads across tenants with the secret key on the server. There are no super-admin RLS policies, so nobody can reach this data through the public API. Pure helpers (`dailyCounts`, `niceMax`, `estimateCostUsd`, `describeAudit`) live in `src/lib/dashboard.ts`.
 
 ## How auth works
 
@@ -145,7 +151,7 @@ The meeting notes are passed as data inside `<notes>` tags, and the system promp
 | alice@recapwell.test | Owner of **Acme Studio** (Team) |
 | carol@recapwell.test | Member of Acme Studio; has a pending invite to Bluebird |
 | bob@recapwell.test | Owner of **Bluebird Labs** (Free) |
-| admin@recapwell.test | Super admin, no workspace |
+| admin@recapwell.test | Super admin, no workspace — lands on `/admin` |
 
 ### Database scripts
 

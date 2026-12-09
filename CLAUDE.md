@@ -31,6 +31,8 @@ Portfolio demo of a multi-tenant B2B SaaS: Next.js 16 + Supabase + Stripe (test 
 - `getStripe()` from `src/lib/stripe.ts` (server-only, lazy). Prices by lookup key from `src/lib/billing/plans.ts`, never hard-coded price IDs.
 - Plan state changes only in the webhook via `syncSubscription()` (re-fetch from Stripe, idempotent). Checkout success pages never write billing state.
 - `createAdminClient()` (`src/lib/supabase/admin.ts`) bypasses RLS: only for webhooks/billing/super-admin, after your own checks.
+- Super-admin pages: call `isSuperAdmin()` (`src/lib/admin.ts`, RPC as the user) first and `notFound()` if false; only then use the admin client. `/admin` is protected in the proxy like `/app`.
+- Dashboards read as the user (RLS). Keep aggregation helpers pure in `src/lib/dashboard.ts`; charts are plain SVG (`DailyBarChart`): one hue, 4px rounded tops, hover tooltip + table view.
 - Pure billing rules live in `src/lib/billing/plans.ts` so they can be unit-tested.
 - Billing Server Actions start with `requireBillingManager(orgId)` (`src/lib/billing/guard.ts`) and throw `BillingError` for messages shown to the user. A scheduled cancellation can be `cancel_at_period_end` or `cancel_at` — use `scheduledEnd()`.
 
