@@ -58,5 +58,6 @@ Portfolio demo of a multi-tenant B2B SaaS: Next.js 16 + Supabase + Stripe (test 
 - Stripe secret key, webhook secret, Anthropic key, Supabase secret key: server-only, no `NEXT_PUBLIC_` prefix, never imported into Client Components, never committed.
 
 ## Done means
-- `npm run lint`, `npm run build` and `npm run db:test` pass.
+- `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run db:test` pass (CI runs all of them plus `mcp:test`).
+- New pure logic gets a Vitest test next to it (`*.test.ts`). Mock `server-only` modules with `vi.mock`; `server-only` itself is aliased to a no-op in `vitest.config.ts`.
 - After changing the AI schema or repair logic, generate one real recap locally.

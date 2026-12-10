@@ -1,5 +1,7 @@
 # Recapwell
 
+[![CI](https://github.com/IrynaKurnishova/recapwell/actions/workflows/ci.yml/badge.svg)](https://github.com/IrynaKurnishova/recapwell/actions/workflows/ci.yml)
+
 > Meeting notes in. Clear recap out.
 
 **Recapwell** is a portfolio demo of a multi-tenant B2B SaaS. A team member pastes meeting notes and gets a summary, action items with owners and a ready-to-send follow-up email. Everything belongs to a **workspace (organization)** with members, roles, a Stripe subscription and feature modules that can be switched on or off per workspace.
@@ -12,9 +14,9 @@ Recapwell is a fictional product. Stripe runs in **test mode** only.
 - **Tailwind CSS v4**
 - **Supabase**: Auth (email + password, Google OAuth), Postgres, Row Level Security, SQL migrations, pgTAP tests
 - **Stripe** (sandbox): subscription per workspace, Checkout, signed + idempotent webhooks, Customer Portal
-- **Claude API**: recap generation with validated JSON output *(step 6)*
+- **Claude API**: recap generation with structured, validated JSON output and a repair round
 - **MCP server** (`mcp/`): use Recapwell from Claude Desktop / Claude Code — TypeScript, `@modelcontextprotocol/sdk`, stdio
-- **Vitest** + **GitHub Actions** *(step 9)*, **Vercel** deploy
+- **Vitest** + **pgTAP** + **GitHub Actions** CI, **Vercel** deploy
 
 ## Roadmap
 
@@ -27,7 +29,7 @@ Recapwell is a fictional product. Stripe runs in **test mode** only.
 - [x] 6a. MCP server: use Recapwell from Claude (local, stdio)
 - [x] 7. Modules: settings, follow-up email tones, action tracker, export
 - [x] 8. Workspace dashboard + super-admin dashboard
-- [ ] 9. Vitest, GitHub Actions CI, audit log in the UI
+- [x] 9. Vitest, GitHub Actions CI, Stripe test clocks, audit log in the UI
 - [ ] 10. Deploy, demo accounts, landing + pricing
 
 ## Multi-tenancy model
@@ -127,7 +129,16 @@ docker exec supabase_db_recapwell psql -U postgres \
   -c "update subscriptions set status = 'past_due' where org_id = '<org id>'"
 ```
 
-Every page of that workspace then shows the past-due banner. Any Stripe event, or Cancel → Keep on the Billing page, re-syncs the real status. An end-to-end check of a failed renewal uses Stripe test clocks (a subscription on a clock, card `4000 0000 0000 0341`, advance the clock past the renewal) — planned with the test suite. Note: these subscriptions use Stripe's flexible billing mode, where resetting the billing cycle with `proration_behavior=none` doesn't create an invoice, so it can't be used to force a charge.
+Every page of that workspace then shows the past-due banner. Any Stripe event, or Cancel → Keep on the Billing page, re-syncs the real status.
+
+**End-to-end: a failed renewal with Stripe test clocks.** With `npm run dev` and `npm run stripe:listen` running:
+
+```bash
+npm run stripe:test-clock              # Bluebird gets Team on a test clock, then the renewal fails
+npm run stripe:test-clock -- --cleanup # delete the clock → subscription deleted → Bluebird back to Free
+```
+
+The script (`scripts/stripe-test-clock.mjs`) creates a test clock, a customer on it with a working card, a Team subscription (`metadata.org_id` = Bluebird), swaps the card for `pm_card_chargeCustomerFail` (= `4000 0000 0000 0341`) and advances the clock 32 days. Stripe tries the renewal, the payment fails, the subscription becomes `past_due`, and the real webhooks (`invoice.payment_failed`, `customer.subscription.updated`) update the app: Bluebird keeps Team features in the grace period and shows the red banner. Time can't be moved this way on normal subscriptions — and in Stripe's flexible billing mode, resetting the billing cycle with `proration_behavior=none` doesn't create an invoice — so test clocks are the honest way to test renewals.
 
 ### Claude API (recaps)
 
@@ -248,7 +259,24 @@ A remote version (Streamable HTTP at `/api/mcp` on Vercel, with per-user auth) i
 ## Scripts
 
 ```bash
-npm run dev     # dev server
-npm run build   # production build
-npm run lint    # ESLint
+npm run dev        # dev server
+npm run build      # production build
+npm run lint       # ESLint
+npm run typecheck  # next typegen + tsc
+npm test           # Vitest (app)
+npm run db:test    # pgTAP (database, RLS)
+npm run mcp:test   # Vitest (MCP server)
 ```
+
+## Tests and CI
+
+| Layer | Tool | What it covers |
+|---|---|---|
+| Database | **pgTAP** (63 tests, `supabase/tests/database/`) | tenant isolation, blocked writes, roles and invites, recap quota, module gating in RLS |
+| App logic | **Vitest** (`src/**/*.test.ts`) | plan mapping from Stripe (`plans.ts`), the **Stripe webhook** with real signatures (bad signature, duplicates, retry after a failed sync), Claude **JSON validation + repair** with a fake model, Markdown export, dashboard helpers |
+| MCP server | **Vitest** (`mcp/`) | real MCP client ↔ server over an in-memory transport |
+| Billing end-to-end | **Stripe test clocks** (`npm run stripe:test-clock`) | a renewal that fails → `past_due` → banner |
+
+**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request, in two parallel jobs: **app** (lint, typecheck, Vitest, MCP tests, MCP build, `next build`) and **database** (`supabase db start` applies the migrations and seed, then `supabase test db`).
+
+**Audit log.** Owners and admins see the last changes on the overview and the full log at `/app/<slug>/audit-log` (filter by recaps, modules & settings, billing, members; 25 per page).

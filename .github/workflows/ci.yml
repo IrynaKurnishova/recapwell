@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Unit tests (app)
+        run: npm test
+      - name: Unit tests (MCP server)
+        run: npm run mcp:test
+      - name: Build MCP server
+        run: npm run mcp:build
+      - name: Build Next.js app
+        run: npm run build
+        env:
+          # Placeholders: the build never calls these services.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  database:
+    name: Database tests (pgTAP + RLS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start Postgres (applies migrations + seed)
+        run: npx supabase db start
+      - name: Run pgTAP tests
+        run: npx supabase test db
+      - name: Stop Postgres
+        if: always()
+        run: npx supabase stop --no-backup

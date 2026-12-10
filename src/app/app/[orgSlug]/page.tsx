@@ -186,7 +186,12 @@ async function Overview({ params }: Pick<PageProps<"/app/[orgSlug]">, "params">)
 
         {canSeeActivity && (
           <section className="rounded-2xl border border-line bg-white p-5">
-            <h2 className="mb-3 font-semibold">Recent activity</h2>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h2 className="font-semibold">Recent activity</h2>
+              <Link href={`/app/${ctx.org.slug}/audit-log`} className="text-sm font-medium text-brand">
+                View all
+              </Link>
+            </div>
             {activity.data && activity.data.length > 0 ? (
               <ul className="flex flex-col gap-2.5">
                 {activity.data.map((a) => (
