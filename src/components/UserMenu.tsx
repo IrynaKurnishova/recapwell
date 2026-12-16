@@ -9,8 +9,8 @@ export function UserMenu({ email, isSuperAdmin = false }: { email: string; isSup
           Admin
         </Link>
       )}
-      {/* Only on very wide screens: with six nav items the email would push the menu onto a second row. */}
-      <span className="hidden max-w-48 truncate text-ink-muted 2xl:inline">{email}</span>
+      {/* No email next to the button: the header is max-w-5xl at every screen size, and with six nav
+          items the email pushes the menu onto a second row. It's in the button's tooltip instead. */}
       <form action={signOut}>
         <button type="submit" className="btn-secondary" title={`Signed in as ${email}`}>
           Sign out

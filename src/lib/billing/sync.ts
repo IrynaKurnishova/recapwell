@@ -40,28 +40,40 @@ export async function syncSubscription(subscriptionId: string) {
   const ended = plan === "free";
   const ending = scheduledEnd(sub);
 
-  const { error } = await admin
-    .from("subscriptions")
-    .update({
-      plan,
-      status,
-      stripe_customer_id: customerId,
-      stripe_subscription_id: ended ? null : sub.id,
-      stripe_price_id: ended ? null : (teamItem?.price.id ?? null),
-      // When a cancellation is scheduled, store the date it ends (shown as "ends on").
-      current_period_end: ended ? null : (ending.endsAt ?? periodEnd(sub)),
-      cancel_at_period_end: ended ? false : ending.cancels,
-    })
-    .eq("org_id", orgId);
-  if (error) throw error;
+  const row = {
+    plan,
+    status,
+    stripe_customer_id: customerId,
+    stripe_subscription_id: ended ? null : sub.id,
+    stripe_price_id: ended ? null : (teamItem?.price.id ?? null),
+    // When a cancellation is scheduled, store the date it ends (shown as "ends on").
+    current_period_end: ended ? null : (ending.endsAt ?? periodEnd(sub)),
+    cancel_at_period_end: ended ? false : ending.cancels,
+  };
 
-  if (current.plan !== plan) {
+  // Checkout fires several events at once (checkout.session.completed, subscription.created,
+  // invoice.paid…), so syncs for one workspace run concurrently. The plan switch is a conditional
+  // UPDATE: Postgres lets only one of them match `plan <> new plan`, so the audit entry is written once.
+  const { data: switched, error: switchError } = await admin
+    .from("subscriptions")
+    .update(row)
+    .eq("org_id", orgId)
+    .neq("plan", plan)
+    .select("org_id");
+  if (switchError) throw switchError;
+
+  if (switched.length > 0) {
     await admin.from("audit_log").insert({
       org_id: orgId,
       action: "billing.plan_changed",
       meta: { from: current.plan, to: plan, stripe_status: sub.status, subscription_id: sub.id },
     });
+    return;
   }
+
+  // Same plan: still refresh status, period end and cancellation fields.
+  const { error } = await admin.from("subscriptions").update(row).eq("org_id", orgId);
+  if (error) throw error;
 }
 
 async function orgIdForCustomer(customerId: string) {

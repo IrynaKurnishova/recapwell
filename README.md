@@ -8,7 +8,72 @@
 
 Recapwell is a fictional product. Stripe runs in **test mode** only.
 
-**Live demo:** https://recapwell.vercel.app — sign in with the demo login shown on the page (a Team workspace with sample recaps), or create your own free account. Upgrade with the test card `4242 4242 4242 4242`.
+## Try it
+
+**Live demo: https://recapwell.vercel.app**
+
+| | |
+|---|---|
+| Demo login | `demo@recapwell.app` / `RecapDemo2026!` (owner of a Team workspace with sample recaps) |
+| Your own account | "Create a free account" on the sign-in page — you start on the Free plan |
+| Test card | `4242 4242 4242 4242`, any future date, any CVC (Stripe sandbox, no real money) |
+
+**What to look at in two minutes**
+
+1. **Overview** — usage vs plan limits, recaps-per-day chart, items due soon, activity feed.
+2. **Recaps → New recap** — paste any meeting notes; Claude returns a summary, decisions, open questions, action items with owners and due dates, and a follow-up email.
+3. **Action items** — tick items off, change owners and due dates (a Team feature, enforced in the database).
+4. **Billing** — the Stripe customer portal, cancel and resume. With your own account: upgrade from Free to Team with the test card and watch the plan switch via the webhook.
+5. **Settings** — switch feature modules on and off per workspace.
+
+| Workspace overview | AI recap |
+|---|---|
+| ![Workspace overview with usage cards, recaps-per-day chart and activity](docs/screenshots/overview.png) | ![Recap with summary, decisions, open questions and action items](docs/screenshots/recap.png) |
+| **Billing** | **Landing page** |
+| ![Billing page with the Team plan, customer portal and usage bars](docs/screenshots/billing.png) | ![Landing page with the example recap and demo login](docs/screenshots/landing.png) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  user(["Browser"]) --> app["Next.js 16 on Vercel<br/>Server Components · Server Actions · proxy.ts"]
+  app -- "user session → RLS" --> db[("Supabase<br/>Auth · Postgres · Row Level Security")]
+  app -- "secret key: billing sync, quotas, super admin" --> db
+  app -- "Checkout · Customer Portal" --> stripe["Stripe (sandbox)"]
+  stripe -- "signed webhooks" --> hook["/api/stripe/webhook<br/>idempotent via stripe_events"]
+  hook --> db
+  app -- "structured JSON output" --> claude["Claude API"]
+  cron["Vercel Cron · daily"] --> keep["/api/cron/keepalive"]
+  keep --> db
+  mcp["MCP server<br/>Claude Desktop / Claude Code"] -- "signs in as a user → same RLS" --> db
+```
+
+- **Two ways into the database.** Pages and Server Actions use the signed-in user's session, so Row Level Security decides what they can see. A few trusted server paths (Stripe webhooks, recap quotas, the super-admin console) use the secret key and never take raw user input.
+- **Stripe is the source of truth for billing.** The webhook re-fetches the subscription from Stripe instead of trusting the event body, stores each event id once (duplicates return 200), and on failure deletes it so Stripe's retry runs again.
+- **AI output is never trusted blindly.** Claude returns structured JSON that is validated with zod; one repair round fixes bad output, and the monthly quota is reserved atomically in Postgres before the call and released if anything fails.
+
+How a recap is created:
+
+```mermaid
+sequenceDiagram
+  actor M as Member
+  participant A as Server Action
+  participant P as Postgres
+  participant C as Claude API
+  M->>A: title + meeting notes
+  A->>P: membership + enabled modules (as the user, RLS)
+  A->>P: reserve_recap(org) — atomic, checks the plan limit
+  alt limit reached
+    A-->>M: "You've used all N recaps" + upgrade link
+  else quota reserved
+    A->>C: notes wrapped in notes tags + JSON schema
+    C-->>A: recap JSON
+    A->>A: validate with zod, one repair round if needed
+    A->>P: insert recap + action items + audit_log
+    A-->>M: redirect to the recap
+  end
+  Note over A,P: any failure → release_recap(org)
+```
 
 ## Stack
 
@@ -32,7 +97,8 @@ Recapwell is a fictional product. Stripe runs in **test mode** only.
 - [x] 7. Modules: settings, follow-up email tones, action tracker, export
 - [x] 8. Workspace dashboard + super-admin dashboard
 - [x] 9. Vitest, GitHub Actions CI, Stripe test clocks, audit log in the UI
-- [ ] 10. Deploy, demo accounts, landing + pricing
+- [x] 10. Deploy to Vercel + Supabase cloud, Stripe webhook, public demo account, landing + pricing, keep-alive cron
+- [ ] Next: Google sign-in in production, remote MCP server (Streamable HTTP), video walkthrough
 
 ## Multi-tenancy model
 
