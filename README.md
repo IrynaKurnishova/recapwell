@@ -8,6 +8,8 @@
 
 Recapwell is a fictional product. Stripe runs in **test mode** only.
 
+**Live demo:** https://recapwell.vercel.app — sign in with the demo login shown on the page (a Team workspace with sample recaps), or create your own free account. Upgrade with the test card `4242 4242 4242 4242`.
+
 ## Stack
 
 - **Next.js 16** (App Router, Cache Components / Partial Prerendering, `proxy.ts`) + TypeScript
@@ -181,6 +183,16 @@ New schema change: `npx supabase migration new <name>`, write SQL, then `npm run
 1. Google Cloud Console → APIs & Services → Credentials → **OAuth client ID** (Web application).
 2. Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback` (for local Supabase: `http://127.0.0.1:54321/auth/v1/callback`).
 3. Supabase → Authentication → Providers → **Google** (or `[auth.external.google]` in `supabase/config.toml` locally).
+4. Set `NEXT_PUBLIC_GOOGLE_AUTH=true` — the "Continue with Google" button is hidden until then.
+
+## Deployment (Vercel + Supabase cloud)
+
+1. Create a Supabase project, then `npx supabase link --project-ref <ref>` and `npx supabase db push --remote` (migrations only — the seed's `password123` users are for local dev).
+2. Supabase → Authentication → URL Configuration: Site URL = your domain, redirect URL `https://<domain>/auth/callback`.
+3. Import the repo in Vercel as a **single Next.js project** (not the `mcp/` workspace) with the variables from `.env.example`, using the cloud Supabase keys.
+4. Stripe sandbox → Workbench → Webhooks → endpoint `https://<domain>/api/stripe/webhook` with the six events from `npm run stripe:listen`; put its signing secret into `STRIPE_WEBHOOK_SECRET` and redeploy.
+5. Add `CRON_SECRET` (any long random string). `vercel.json` schedules `/api/cron/keepalive` once a day so a free Supabase project doesn't pause after a week without activity; the route answers 401 without the secret.
+6. Optional: a demo account created in Supabase (Authentication → Users → Add user, auto-confirm) and shown on the landing and login pages via `NEXT_PUBLIC_DEMO_EMAIL` / `NEXT_PUBLIC_DEMO_PASSWORD`.
 
 ## Use Recapwell from Claude (MCP server)
 

@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { signIn, signUp, signInWithGoogle, type AuthState } from "@/app/auth/actions";
+import { hasDemoLogin, publicConfig } from "@/lib/public-config";
 
 export function AuthForm({ next }: { next: string }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -11,29 +12,54 @@ export function AuthForm({ next }: { next: string }) {
   const isSignUp = mode === "signup";
   const state = isSignUp ? signUpState : signInState;
   const pending = isSignUp ? signUpPending : signInPending;
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  function fillDemoLogin() {
+    setMode("signin");
+    if (emailRef.current) emailRef.current.value = publicConfig.demoEmail;
+    if (passwordRef.current) passwordRef.current.value = publicConfig.demoPassword;
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <form action={signInWithGoogle}>
-        <input type="hidden" name="next" value={next} />
-        <button type="submit" className="btn-secondary w-full">
-          <GoogleIcon /> Continue with Google
-        </button>
-      </form>
+      {hasDemoLogin() && (
+        <div className="rounded-lg border border-brand/20 bg-brand/5 px-3 py-2.5 text-sm">
+          <p className="font-medium">Just looking around?</p>
+          <p className="mt-0.5 text-ink-muted">
+            Sign in to a demo workspace with sample recaps on the Team plan.
+          </p>
+          <button type="button" onClick={fillDemoLogin} className="mt-2 font-medium text-brand hover:underline">
+            Use the demo login
+          </button>
+        </div>
+      )}
 
-      <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-ink-muted">
-        <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
-      </div>
+      {publicConfig.googleAuth && (
+        <>
+          <form action={signInWithGoogle}>
+            <input type="hidden" name="next" value={next} />
+            <button type="submit" className="btn-secondary w-full">
+              <GoogleIcon /> Continue with Google
+            </button>
+          </form>
+
+          <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-ink-muted">
+            <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+          </div>
+        </>
+      )}
 
       <form action={isSignUp ? signUpAction : signInAction} className="flex flex-col gap-4">
         <input type="hidden" name="next" value={next} />
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Email
-          <input name="email" type="email" autoComplete="email" required className="input" placeholder="you@company.com" />
+          <input ref={emailRef} name="email" type="email" autoComplete="email" required className="input" placeholder="you@company.com" />
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Password
           <input
+            ref={passwordRef}
             name="password"
             type="password"
             autoComplete={isSignUp ? "new-password" : "current-password"}
