@@ -9,9 +9,10 @@ export function UserMenu({ email, isSuperAdmin = false }: { email: string; isSup
           Admin
         </Link>
       )}
-      <span className="hidden max-w-48 truncate text-ink-muted md:inline">{email}</span>
+      {/* Only on very wide screens: with six nav items the email would push the menu onto a second row. */}
+      <span className="hidden max-w-48 truncate text-ink-muted 2xl:inline">{email}</span>
       <form action={signOut}>
-        <button type="submit" className="btn-secondary">
+        <button type="submit" className="btn-secondary" title={`Signed in as ${email}`}>
           Sign out
         </button>
       </form>
