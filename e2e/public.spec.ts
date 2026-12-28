@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
-import { USERS } from "./users";
+import { DEMO_LOGIN, USERS, WORKSPACES } from "./users";
 
 test.describe("public pages and auth", () => {
   test("landing shows the product, example recap and pricing", async ({ page }) => {
@@ -12,6 +12,21 @@ test.describe("public pages and auth", () => {
 
     await page.getByRole("link", { name: "Try the live demo" }).click();
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  // playwright.config.ts points the demo login at a seed user (bob), like the live site does with its demo account.
+  test("the demo login on the landing and sign-in page gets a visitor into a workspace", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByText(`Demo login: ${DEMO_LOGIN.email} / ${DEMO_LOGIN.password}`)).toBeVisible();
+
+    await page.goto("/login");
+    await expect(page.getByLabel("Email")).toHaveCount(1); // see signIn() in helpers.ts
+    await page.getByRole("button", { name: "Use the demo login" }).click();
+    await expect(page.getByLabel("Email")).toHaveValue(DEMO_LOGIN.email);
+    await expect(page.getByLabel("Password")).toHaveValue(DEMO_LOGIN.password);
+
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/${WORKSPACES.bluebird.slug}$`));
   });
 
   test("protected pages redirect to sign-in and come back after login", async ({ page }) => {

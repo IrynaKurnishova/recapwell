@@ -22,7 +22,8 @@
     "stripe:test-clock": "node --env-file=.env.local scripts/stripe-test-clock.mjs",
     "test:e2e": "playwright test",
     "test:e2e:fresh": "supabase db reset && playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:stripe": "supabase db reset && E2E_STRIPE_CHECKOUT=1 playwright test e2e/stripe-checkout.spec.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

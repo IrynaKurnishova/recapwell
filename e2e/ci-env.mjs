@@ -12,6 +12,10 @@ const env = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: pick("PUBLISHABLE_KEY", "ANON_KEY"),
   SUPABASE_SECRET_KEY: pick("SECRET_KEY", "SERVICE_ROLE_KEY"),
   NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
+  // NEXT_PUBLIC_* are inlined by `next build`, so the demo login must be known at build time
+  // (same values as DEMO_LOGIN in e2e/users.ts).
+  NEXT_PUBLIC_DEMO_EMAIL: "bob@recapwell.test",
+  NEXT_PUBLIC_DEMO_PASSWORD: "password123",
 };
 
 const missing = Object.entries(env).filter(([, v]) => !v).map(([k]) => k);

@@ -401,7 +401,7 @@ npm run mcp:test   # Vitest (MCP server)
 | Database | **pgTAP** (63 tests, `supabase/tests/database/`) | tenant isolation, blocked writes, roles and invites, recap quota, module gating in RLS |
 | App logic | **Vitest** (`src/**/*.test.ts`) | plan mapping from Stripe (`plans.ts`), the **Stripe webhook** with real signatures (bad signature, duplicates, retry after a failed sync), Claude **JSON validation + repair** with a fake model, Markdown export, dashboard helpers |
 | MCP server | **Vitest** (`mcp/`) | real MCP client ↔ server over an in-memory transport |
-| Browser end-to-end | **Playwright** (`e2e/`, 21 tests + 3 sign-in setups) | landing and sign-in, redirects for protected pages, tenant isolation as seen by real users (404 for other workspaces), owner vs member permissions on Members and Billing, the action tracker on Team vs Free, accepting an invite, creating and switching workspaces, the upgrade button opening Stripe Checkout, the remote MCP server's full OAuth flow (registration → consent → token → tool call) |
+| Browser end-to-end | **Playwright** (`e2e/`, 27 tests + 3 sign-in setups) | landing, the demo login, sign-in and sign-out, redirects for protected pages, tenant isolation as seen by real users (404 for other workspaces), owner vs member permissions on Members and Billing, the action tracker on Team vs Free, accepting an invite, creating and switching workspaces, the upgrade button opening Stripe Checkout (plus an opt-in full payment with the test card), AI recaps with a mocked Claude API (valid answer, one repair round, giving up and releasing the quota), the super-admin console, the remote MCP server's full OAuth flow (registration → consent → token → tool call) |
 | Billing end-to-end | **Stripe test clocks** (`npm run stripe:test-clock`) | a renewal that fails → `past_due` → banner |
 
 **GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request, in three parallel jobs: **app** (lint, typecheck, Vitest, MCP tests, MCP build, `next build`), **database** (`supabase db start` applies the migrations and seed, then `supabase test db`) and **e2e** (`supabase start`, production build, Playwright in Chromium; the HTML report is uploaded as an artifact).
@@ -416,8 +416,13 @@ npx playwright install chromium   # once
 npm run test:e2e:fresh        # reset the database, then run all tests
 npm run test:e2e              # run again without a reset (the invite/workspace tests need a fresh DB)
 npm run test:e2e:ui           # Playwright UI mode
+npm run test:e2e:stripe       # opt-in: full Stripe Checkout with the test card (needs `npm run stripe:listen`)
 ```
 
-The app is started for you (`npm run dev` on port 3000, or reused if it's already running). The Stripe test opens a real Checkout page in the Stripe sandbox and only runs when `STRIPE_SECRET_KEY` is a `sk_test_` key; it's skipped in CI.
+The app is started for you on port 3000 (`npm run dev`, or `next start` in CI), so **stop your own dev server first**: the test server gets its own settings.
+
+- **Claude is mocked.** `e2e/claude-mock.ts` is a small local stand-in for the Messages API, started in `global-setup.ts`. `playwright.config.ts` sets `ANTHROPIC_BASE_URL` to it — the Anthropic SDK reads that variable, so the app code is unchanged and no test ever calls (or pays for) the real API. Markers in the notes make it answer with broken JSON once or every time, to test the repair round and the error path.
+- **Demo login.** The config points `NEXT_PUBLIC_DEMO_EMAIL` / `NEXT_PUBLIC_DEMO_PASSWORD` at the seed user `bob`, so the "Use the demo login" button is tested without the public demo account.
+- **Stripe.** `billing.spec.ts` opens a real Checkout page in the Stripe sandbox (only with a `sk_test_` key; skipped in CI). `stripe-checkout.spec.ts` goes further — pays with `4242 4242 4242 4242`, waits for the webhook and checks the Team plan, then cancels the sandbox subscription. It upgrades Bluebird, which other tests expect on Free, so it only runs through `npm run test:e2e:stripe` (which resets the database first).
 
 **Audit log.** Owners and admins see the last changes on the overview and the full log at `/app/<slug>/audit-log` (filter by recaps, modules & settings, billing, members; 25 per page).

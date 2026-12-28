@@ -14,6 +14,9 @@ export type UserKey = (typeof SAVED_SESSIONS)[number];
 
 export const SEED_PASSWORD = "password123";
 
+/** What the "Use the demo login" button fills in during E2E runs (set in playwright.config.ts). */
+export const DEMO_LOGIN = { email: "bob@recapwell.test", password: SEED_PASSWORD } as const;
+
 export const storageStateFor = (user: UserKey) => path.join(__dirname, ".auth", `${user}.json`);
 
 export const WORKSPACES = {
