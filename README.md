@@ -353,8 +353,23 @@ npm run mcp:test   # Vitest (MCP server)
 | Database | **pgTAP** (63 tests, `supabase/tests/database/`) | tenant isolation, blocked writes, roles and invites, recap quota, module gating in RLS |
 | App logic | **Vitest** (`src/**/*.test.ts`) | plan mapping from Stripe (`plans.ts`), the **Stripe webhook** with real signatures (bad signature, duplicates, retry after a failed sync), Claude **JSON validation + repair** with a fake model, Markdown export, dashboard helpers |
 | MCP server | **Vitest** (`mcp/`) | real MCP client ↔ server over an in-memory transport |
+| Browser end-to-end | **Playwright** (`e2e/`, 19 tests + 3 sign-in setups) | landing and sign-in, redirects for protected pages, tenant isolation as seen by real users (404 for other workspaces), owner vs member permissions on Members and Billing, the action tracker on Team vs Free, accepting an invite, creating and switching workspaces, the upgrade button opening Stripe Checkout |
 | Billing end-to-end | **Stripe test clocks** (`npm run stripe:test-clock`) | a renewal that fails → `past_due` → banner |
 
-**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request, in two parallel jobs: **app** (lint, typecheck, Vitest, MCP tests, MCP build, `next build`) and **database** (`supabase db start` applies the migrations and seed, then `supabase test db`).
+**GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request, in three parallel jobs: **app** (lint, typecheck, Vitest, MCP tests, MCP build, `next build`), **database** (`supabase db start` applies the migrations and seed, then `supabase test db`) and **e2e** (`supabase start`, production build, Playwright in Chromium; the HTML report is uploaded as an artifact).
+
+### E2E tests (Playwright)
+
+The suite runs against the **local** Supabase stack and the seed users (`alice`, `bob`, `carol`, `admin` — password `password123`). It signs in once per user (`e2e/auth.setup.ts` saves the session), then checks what each role can see and do. `e2e/global-setup.ts` refuses to run when `NEXT_PUBLIC_SUPABASE_URL` isn't local, because some tests change data.
+
+```bash
+npm run db:start              # local Supabase (Docker)
+npx playwright install chromium   # once
+npm run test:e2e:fresh        # reset the database, then run all tests
+npm run test:e2e              # run again without a reset (the invite/workspace tests need a fresh DB)
+npm run test:e2e:ui           # Playwright UI mode
+```
+
+The app is started for you (`npm run dev` on port 3000, or reused if it's already running). The Stripe test opens a real Checkout page in the Stripe sandbox and only runs when `STRIPE_SECRET_KEY` is a `sk_test_` key; it's skipped in CI.
 
 **Audit log.** Owners and admins see the last changes on the overview and the full log at `/app/<slug>/audit-log` (filter by recaps, modules & settings, billing, members; 25 per page).
