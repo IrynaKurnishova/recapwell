@@ -351,6 +351,8 @@ https://recapwell.vercel.app/api/mcp
 
 You sign in to Recapwell in the browser (the demo login works), see what the app will be able to do, and click **Allow access**.
 
+![Claude (claude.ai) answering from the live demo through the remote MCP server](docs/mcp-remote-claude.png)
+
 **How the sign-in works (OAuth 2.1).** Supabase Auth acts as the authorization server; the Next.js app is the resource server.
 
 ```mermaid
