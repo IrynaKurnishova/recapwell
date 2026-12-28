@@ -45,7 +45,10 @@ flowchart LR
   app -- "structured JSON output" --> claude["Claude API"]
   cron["Vercel Cron · daily"] --> keep["/api/cron/keepalive"]
   keep --> db
-  mcp["MCP server<br/>Claude Desktop / Claude Code"] -- "signs in as a user → same RLS" --> db
+  mcp["MCP server (stdio)<br/>Claude Desktop / Claude Code"] -- "signs in as a user → same RLS" --> db
+  remote["Claude · any MCP client"] -- "OAuth 2.1 token" --> api["/api/mcp<br/>Streamable HTTP"]
+  remote -. "sign in + consent" .-> db
+  api -- "user's token → same RLS" --> db
 ```
 
 - **Two ways into the database.** Pages and Server Actions use the signed-in user's session, so Row Level Security decides what they can see. A few trusted server paths (Stripe webhooks, recap quotas, the super-admin console) use the secret key and never take raw user input.
@@ -98,7 +101,9 @@ sequenceDiagram
 - [x] 8. Workspace dashboard + super-admin dashboard
 - [x] 9. Vitest, GitHub Actions CI, Stripe test clocks, audit log in the UI
 - [x] 10. Deploy to Vercel + Supabase cloud, Stripe webhook, public demo account, landing + pricing, keep-alive cron
-- [ ] Next: Google sign-in in production, remote MCP server (Streamable HTTP), video walkthrough
+- [x] 11. Playwright E2E tests in CI
+- [x] 12. Remote MCP server: Streamable HTTP at `/api/mcp`, OAuth 2.1 with Supabase Auth, consent page
+- [ ] Next: Google sign-in in production, "connected apps" page to revoke access, video walkthrough
 
 ## Multi-tenancy model
 
@@ -259,6 +264,7 @@ New schema change: `npx supabase migration new <name>`, write SQL, then `npm run
 4. Stripe sandbox → Workbench → Webhooks → endpoint `https://<domain>/api/stripe/webhook` with the six events from `npm run stripe:listen`; put its signing secret into `STRIPE_WEBHOOK_SECRET` and redeploy.
 5. Add `CRON_SECRET` (any long random string). `vercel.json` schedules `/api/cron/keepalive` once a day so a free Supabase project doesn't pause after a week without activity; the route answers 401 without the secret.
 6. Optional: a demo account created in Supabase (Authentication → Users → Add user, auto-confirm) and shown on the landing and login pages via `NEXT_PUBLIC_DEMO_EMAIL` / `NEXT_PUBLIC_DEMO_PASSWORD`.
+7. For the remote MCP server: Supabase → Authentication → OAuth Server → enable it, set the Authorization Path to `/oauth/consent` and allow dynamic OAuth apps (see [Remote MCP server](#remote-mcp-server)).
 
 ## Use Recapwell from Claude (MCP server)
 
@@ -332,7 +338,47 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` and res
 
 Signed in as `bob@recapwell.test`, the same questions about Acme Studio return *"No workspace "acme-studio" — it doesn't exist or you're not a member"*: RLS at work.
 
-A remote version (Streamable HTTP at `/api/mcp` on Vercel, with per-user auth) is planned for the deploy step.
+### Remote MCP server
+
+The same five tools are also served by the web app at **`/api/mcp`** (Streamable HTTP), so you can connect the live demo without installing anything:
+
+```
+https://recapwell.vercel.app/api/mcp
+```
+
+- **Claude (web or desktop):** Settings → Connectors → *Add custom connector* → paste the URL → *Connect*.
+- **Claude Code:** `claude mcp add --transport http recapwell https://recapwell.vercel.app/api/mcp`, then run `/mcp` and choose *Authenticate*.
+
+You sign in to Recapwell in the browser (the demo login works), see what the app will be able to do, and click **Allow access**.
+
+**How the sign-in works (OAuth 2.1).** Supabase Auth acts as the authorization server; the Next.js app is the resource server.
+
+```mermaid
+sequenceDiagram
+  participant C as Claude (MCP client)
+  participant R as Recapwell /api/mcp
+  participant S as Supabase Auth
+  participant U as You (browser)
+  C->>R: POST /api/mcp (no token)
+  R-->>C: 401 + WWW-Authenticate: resource_metadata=…
+  C->>R: GET /.well-known/oauth-protected-resource/api/mcp
+  R-->>C: authorization server = <project>.supabase.co/auth/v1
+  C->>S: discovery + dynamic client registration
+  C->>U: open /oauth/authorize (PKCE)
+  S->>U: redirect to /oauth/consent?authorization_id=…
+  U->>S: sign in to Recapwell, click "Allow access"
+  S-->>C: authorization code → access + refresh token
+  C->>R: tool call with Authorization: Bearer <token>
+  R->>R: verify token (getClaims), run the tool as that user
+```
+
+- `src/app/.well-known/oauth-protected-resource/` publishes the [Protected Resource Metadata](https://datatracker.ietf.org/doc/html/rfc9728) that points MCP clients to Supabase Auth.
+- `src/app/oauth/consent/` is the consent screen: it reads the request with `supabase.auth.oauth.getAuthorizationDetails()` and calls `approveAuthorization()` / `denyAuthorization()`.
+- `src/app/api/mcp/route.ts` answers 401 with a `WWW-Authenticate` challenge without a valid token. With one, it verifies it (`src/lib/mcp/verify.ts`: signature + expiry via `getClaims()`, must be an OAuth token with `client_id`), then runs the tools from `mcp/src/server.ts` with a Supabase client that sends **the user's own token** — so it's the same Row Level Security as the web app and the local server. No secret key is involved.
+- Stateless: a new MCP server and transport per request, which fits serverless functions (no sessions to keep).
+- Tests: `src/app/api/mcp/route.test.ts` (401 challenges, tool list, a tool call as the signed-in user, the metadata), `src/lib/mcp/metadata.test.ts`, and the Playwright test `e2e/mcp-oauth.spec.ts`, which runs the whole flow against local Supabase like Claude does: dynamic registration, PKCE, sign-in, consent, token exchange and a tool call.
+
+**Locally** the OAuth server is on in `supabase/config.toml` (`[auth.oauth_server]`), so after `npm run db:start` you can connect `http://localhost:3000/api/mcp` the same way, e.g. with `npx @modelcontextprotocol/inspector`.
 
 ## Scripts
 
@@ -353,7 +399,7 @@ npm run mcp:test   # Vitest (MCP server)
 | Database | **pgTAP** (63 tests, `supabase/tests/database/`) | tenant isolation, blocked writes, roles and invites, recap quota, module gating in RLS |
 | App logic | **Vitest** (`src/**/*.test.ts`) | plan mapping from Stripe (`plans.ts`), the **Stripe webhook** with real signatures (bad signature, duplicates, retry after a failed sync), Claude **JSON validation + repair** with a fake model, Markdown export, dashboard helpers |
 | MCP server | **Vitest** (`mcp/`) | real MCP client ↔ server over an in-memory transport |
-| Browser end-to-end | **Playwright** (`e2e/`, 19 tests + 3 sign-in setups) | landing and sign-in, redirects for protected pages, tenant isolation as seen by real users (404 for other workspaces), owner vs member permissions on Members and Billing, the action tracker on Team vs Free, accepting an invite, creating and switching workspaces, the upgrade button opening Stripe Checkout |
+| Browser end-to-end | **Playwright** (`e2e/`, 21 tests + 3 sign-in setups) | landing and sign-in, redirects for protected pages, tenant isolation as seen by real users (404 for other workspaces), owner vs member permissions on Members and Billing, the action tracker on Team vs Free, accepting an invite, creating and switching workspaces, the upgrade button opening Stripe Checkout, the remote MCP server's full OAuth flow (registration → consent → token → tool call) |
 | Billing end-to-end | **Stripe test clocks** (`npm run stripe:test-clock`) | a renewal that fails → `past_due` → banner |
 
 **GitHub Actions** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request, in three parallel jobs: **app** (lint, typecheck, Vitest, MCP tests, MCP build, `next build`), **database** (`supabase db start` applies the migrations and seed, then `supabase test db`) and **e2e** (`supabase start`, production build, Playwright in Chromium; the HTML report is uploaded as an artifact).

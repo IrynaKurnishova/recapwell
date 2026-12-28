@@ -8,7 +8,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except static assets and image optimisation files.
-    // Stripe webhooks and Vercel Cron don't carry a user session, so skip them too.
-    "/((?!_next/static|_next/image|api/stripe|api/cron|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Stripe webhooks, Vercel Cron and the MCP endpoint (bearer tokens + its OAuth metadata)
+    // don't use the session cookie, so skip them too.
+    "/((?!_next/static|_next/image|api/stripe|api/cron|api/mcp|\\.well-known|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
